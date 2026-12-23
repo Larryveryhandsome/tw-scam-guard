@@ -7,7 +7,7 @@
 [English below](#english)
 
 ## 做什麼
-- **兩層判斷，都在你的裝置上**：看得懂的規則＋一個很小的模型（約 1 萬個「兩個字」的分數表，104 KB，用機器學習練出來的）。規則說明為什麼、該做什麼；模型補規則沒寫到的講法。模型只能多提醒，不能取消規則的提醒。
+- **兩層判斷，都在你的裝置上**：看得懂的規則＋一個很小的模型（約 1 萬個「兩個字」的分數表，105 KB，用機器學習練出來的）。規則說明為什麼、該做什麼；模型補規則沒寫到的講法。模型只能多提醒，不能取消規則的提醒。
 - 規則找「組合」，例如：保證獲利＋加 LINE、解除分期＋ATM／網銀、檢警＋監管帳戶或保密、付訂金＋沒看屋、費用逾期＋可疑連結。
 - 處理全形半形、常見簡體字、「賴／加籟／L I N E／ㄌㄞˋ」、中文字中間插符號。
 - 看網址：主網域、縮網址、假冒政府或大公司、`@` 詐術、punycode、少見結尾。
@@ -114,7 +114,7 @@ node tools/build_html.js
 
 **tw-scam-guard** is an on-device scam checker for Traditional Chinese messages as seen in Taiwan. Paste a LINE message or SMS and it answers in large text: *very likely a scam*, *be careful*, or *no scam signs found (this does not mean safe)*, with reasons and what to do next (call 165, Taiwan's anti-fraud hotline).
 
-**What it does:** two layers, both on the device. Readable rules look for combinations of signals and explain why; a very small machine-learning model (logistic regression, a readable table of about 10,000 character pairs, 104 KB) catches wording the rules never listed. The model can add a warning but can never remove one. Also: normalisation of full-width, common Simplified characters and obfuscated spellings of "LINE"; URL checks (registrable domain, shorteners, look-alike government or brand domains, punycode); a local lookup against Taiwanese government blocklists stored as 40-bit SHA-256 prefixes (about 1 in 8 million false match per lookup). One self-contained `index.html` that works offline.
+**What it does:** two layers, both on the device. Readable rules look for combinations of signals and explain why; a very small machine-learning model (logistic regression, a readable table of about 10,000 character pairs, 105 KB) catches wording the rules never listed. The model can add a warning but can never remove one. Also: normalisation of full-width, common Simplified characters and obfuscated spellings of "LINE"; URL checks (registrable domain, shorteners, look-alike government or brand domains, punycode); a local lookup against Taiwanese government blocklists stored as 40-bit SHA-256 prefixes (about 1 in 8 million false match per lookup). One self-contained `index.html` that works offline.
 
 **What it does not do:** it does not read messages automatically, screen calls, or analyse images or audio. The model is not a chatbot and does not understand context. It never sends your content over the network and collects nothing.
 

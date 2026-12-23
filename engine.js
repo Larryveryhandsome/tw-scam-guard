@@ -59,10 +59,14 @@
 
   function baseNormalize(text) {
     var t = String(text == null ? '' : text).slice(0, MAX_INPUT);
-    // 「https://www.gov.tw／login@壞網站」：瀏覽器不把全形的／？＃當分隔，真正連去的是 @ 後面；先換掉才看得出來
-    t = t.replace(/(https?[:：][\/／]{2})([^\s\/?#\\]*)(?=@)/gi, function (_, head, user) { return head + user.replace(/[／？＃＼﹖﹟﹨]/g, '-'); });
+    // 「https://www.gov.tw／login@壞網站」：瀏覽器不把全形的／？＃當分隔，真正連去的是 @ 後面；
+    // 凡是轉成半形會變出分隔符號的字，先換成 - 才看得出來
+    t = t.replace(/([hｈ][tｔ][tｔ][pｐ][sｓ]?[:：][\/／]{2})([^\s\/?#\\]*)(?=@)/gi, function (_, head, user) {
+      return head + user.replace(/[^\x00-\x7f]/g, function (c) { return /[\/?#\\@:]/.test(c.normalize('NFKC')) ? '-' : c; });
+    });
     t = t.normalize('NFKC').replace(/[\u200B-\u200F\u2060\uFEFF\u00AD\uFE0F\u20E3]/g, '').toLowerCase();
     t = t.replace(/[^\S\n]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n'); // 一長串空白先縮短，後面的比對才不會卡住
+    t = t.replace(/(https?:)[\\\/]{2,}/g, '$1//'); // 瀏覽器把 https:\\\\ 也當成 https://
     t = t.replace(/hxxp/g, 'http').replace(/\[\.\]|\(\.\)|\[dot\]/g, '.');
     t = t.replace(/(\/\/[a-z0-9\-]+|[a-z0-9\-]{2,})。(com|tw|net|cc|top|shop|xyz|ly|me)(?![a-z])/g, '$1.$2');
     return t;
@@ -100,10 +104,10 @@
   var ODD_TLD = /\.(top|shop|xyz|vip|icu|cyou|cfd|sbs|bond|click|buzz|lat|monster|quest|rest|cc|tk|ml|ga|cf|gq|loan|win|bid|pw|site|store|online|live|fun|work)$/;
   var OFFICIAL = ['gov.tw', 'edu.tw', 'bot.com.tw', 'landbank.com.tw', 'tcb-bank.com.tw', 'firstbank.com.tw', 'hncb.com.tw', 'bankchb.com', 'chb.com.tw', 'megabank.com.tw', 'cathaybk.com.tw', 'cathaylife.com.tw', 'cathay-ins.com.tw', 'cathaysec.com.tw', 'ctbcbank.com', 'esunbank.com', 'esunbank.com.tw', 'taishinbank.com.tw', 'fubon.com', 'sinopac.com', 'feib.com.tw', 'scsb.com.tw', 'linebank.com.tw', 'skbank.com.tw', 'ubot.com.tw', 'yuantabank.com.tw', 'yuanta.com.tw', 'kgibank.com.tw', 'rakuten-bank.com.tw', 'nextbank.com.tw', 't-cat.com.tw', 'hct.com.tw', 'ecan.com.tw', '7-11.com.tw', '7-eleven.com.tw', 'family.com.tw', 'fetc.net.tw', 'cht.com.tw', 'emome.net', 'taiwanmobile.com', 'fetnet.net', 'taipower.com.tw', 'thsrc.com.tw', 'shopee.tw', 'momoshop.com.tw', 'pchome.com.tw', 'books.com.tw', 'ruten.com.tw', 'apple.com', '104.com.tw', '1111.com.tw', '591.com.tw'];
   // 這幾家只認下面列的主機名：同一個網域底下也有任何人都能放東西的地方
-  var OFFICIAL_HOST = ['google.com', 'accounts.google.com', 'myaccount.google.com', 'support.google.com', 'maps.google.com', 'play.google.com', 'pay.google.com', 'maps.app.goo.gl', 'hinet.net', 'microsoft.com', 'account.microsoft.com', 'support.microsoft.com', 'store.line.me', 'access.line.me', 'help.line.me', 'terms.line.me'];
+  var OFFICIAL_HOST = ['google.com', 'myaccount.google.com', 'support.google.com', 'maps.google.com', 'play.google.com', 'pay.google.com', 'maps.app.goo.gl', 'hinet.net', 'microsoft.com', 'account.microsoft.com', 'support.microsoft.com', 'store.line.me', 'access.line.me', 'help.line.me', 'terms.line.me'];
   // 大家都能建表單、檔案、粉專、影片的平台：網域是真的，內容是誰放的不知道
   var USER_PAGE = ['google.com', 'forms.gle', 'youtube.com', 'youtu.be', 'facebook.com', 'fb.me', 'instagram.com', 'forms.office.com', 'forms.microsoft.com', 'onedrive.live.com', '1drv.ms', 'line.me', 'hinet.net'];
-  var GOOGLE_OK = /^\/*(?:$|[?#]|(?:maps|search|chrome|intl|about|account|travel|flights|finance)(?:[\/?#]|$))/;
+  var GOOGLE_OK = /^\/*(maps(\/|$)|$)/; // google.com 的搜尋、登入等頁都能轉去別的網站，只有首頁和地圖算官方
   var MAIL_HOST = ['gmail.com', 'yahoo.com', 'yahoo.com.tw', 'hotmail.com', 'outlook.com', 'live.com', 'icloud.com', 'msn.com', 'msa.hinet.net', 'proton.me'];
   var FRIEND_LINK = /^(https?:\/\/)?((page\.)?line\.me|lin\.ee)\//;
   // 品牌字樣出現在網域裡、但網域不是官方 → 假冒嫌疑。ANY 是子字串比對，PART 要整段相同
@@ -120,20 +124,35 @@
     return p.slice(TWO_LEVEL.test(host) ? -3 : -2).join('.');
   }
 
+  // 瀏覽器實際會連去的主機名和路徑（../、%2e、大小寫、全形都照瀏覽器的規則）；解不開就回 null
+  function browserView(url) {
+    try {
+      var u = new URL(/^https?:/.test(url) ? url : 'https://' + url);
+      var path = u.pathname;
+      try { path = decodeURIComponent(path); } catch (e) { /* 壞掉的編碼就看原字 */ }
+      return { host: u.hostname.replace(/^www\./, '').replace(/\.$/, ''), path: path, plain: !u.username && !u.password };
+    } catch (e) { return null; }
+  }
+
+  // 「https://店家網址,信箱:service@店家網址」：只是網址後面接信箱。信箱後面不能再有東西，
+  // 而且要是同一個網站、Gmail 這類信箱，或前面寫明「信箱」
+  function isMailAfter(front, authority, rest) {
+    if (front.indexOf('.') < 0 || rest !== authority || authority.split('@').length !== 2) return false;
+    var gap = authority.slice(front.length).split('@')[0], back = authority.split('@')[1].replace(/\.+$/, '');
+    if (!/^[,;、。:\u3400-\u9fff]/.test(gap) || !/^[a-z0-9.\-]+$/.test(back)) return false;
+    return back === front.replace(/^www\./, '') || MAIL_HOST.indexOf(back) >= 0 || /(信箱|郵件|郵箱|e-?mail|mail):?[a-z0-9._+\-]+$/.test(gap);
+  }
+
   function parseLink(raw) {
     var url = raw.replace(/[.,;:!?)\]]+$/, '');
     var rest = url.replace(/^https?:\/\//, '');
     var authority = rest.split(/[\/?#\\]/)[0];
     var hasAt = authority.indexOf('@') >= 0;
     var front = (authority.match(/^[a-z0-9.\-]+/) || [''])[0].replace(/[.\-]+$/, '');
-    if (hasAt && front.indexOf('.') > 0) {
-      var back = authority.split('@').pop().replace(/:\d*$/, '').replace(/\.+$/, '');
-      // 「https://店家網址,信箱:service@店家網址」或接 Gmail 信箱：只是網址後面接信箱，網址只算前面那段
-      if (MAIL_HOST.indexOf(back) >= 0 || registrable(front.replace(/^www\./, '')) === registrable(back.replace(/^www\./, ''))) {
-        url = url.slice(0, url.indexOf(authority) + front.length);
-        rest = authority = front;
-        hasAt = false;
-      }
+    if (hasAt && isMailAfter(front, authority, rest)) {
+      url = url.slice(0, url.indexOf(authority) + front.length);
+      rest = authority = front;
+      hasAt = false;
     }
     var host = authority.split('@').pop().replace(/:\d*$/, '').replace(/^\.+|\.+$/g, '');
     if (!host || host.indexOf('.') < 0) return null;
@@ -143,12 +162,11 @@
     var flags = [];
     var shared = SHARED_SUFFIX.some(function (s) { return endsWithDomain(bare, s); });
     var friend = !hasAt && FRIEND_LINK.test(url);
-    var path = rest.slice(authority.length);
-    try { path = decodeURIComponent(path); } catch (e) { /* 壞掉的編碼就看原字 */ }
-    // google.com/url?q=… 會轉去別的網站；google.com 只有搜尋、地圖這幾頁算官方
-    var redirect = endsWithDomain(bare, 'google.com') && /^\/+(url|amp)\b/.test(path);
-    var official = !hasAt && !shared && !friend && !redirect &&
-      ((OFFICIAL_HOST.indexOf(bare) >= 0 && (bare !== 'google.com' || GOOGLE_OK.test(path))) || OFFICIAL.some(function (d) { return endsWithDomain(bare, d); }));
+    var real = browserView(url);
+    // google.com/url?q=… 會轉去別的網站
+    var redirect = endsWithDomain(bare, 'google.com') && (!real || /^\/+(url|amp)\b/.test(real.path));
+    var official = !hasAt && !shared && !friend && !redirect && !!real && real.plain && real.host === bare &&
+      ((OFFICIAL_HOST.indexOf(bare) >= 0 && (bare !== 'google.com' || GOOGLE_OK.test(real.path))) || OFFICIAL.some(function (d) { return endsWithDomain(bare, d); }));
     var userPage = !official && !friend && USER_PAGE.some(function (d) { return endsWithDomain(bare, d); });
     if (official) flags.push('official');
     if (friend) flags.push('friend');
@@ -324,13 +342,17 @@
 
   var CONFIRMED = /(確認|問)過(了)?.{0,6}(是)?(本人|他|她|弟|哥|姊|姐|妹|爸|媽)|(已|剛)(經)?(打電話|當面|視訊).{0,12}(確認|問過)|(打電話|當面|視訊)(跟他|跟她)?確認(過|了)/;
 
-  // 銀行、警方、公司的「提醒你不要…」句子：裡面的詞是反過來講的，不算詐騙特徵
-  var ADV_NOT = /(不會|絕不|絕無|從不)(以|用|透過|主動|要求|打電話|來電|傳|請|叫|指示|通知您?操作|派|向|跟|索|收|有)|沒有(監管|所謂)|(請勿|切勿|勿|切記不)(任意|輕易|隨意)?(點|按|開啟|提供|交付|輸入|匯款給?陌生|依[^。]{0,6}指示|聽信|相信|轉傳|(透露|洩)[^。,]{0,10}(密碼|驗證碼|帳號|帳戶|卡號|個人?資|身分證|信用卡))|(都是|就是|一定是|即是|必是|是)(詐騙|詐欺|騙人)/;
+  // 銀行、警方、公司的「提醒你不要…」句子：「不會要求…」「請勿點…」後面講的是反話，不算詐騙特徵；前面的照看
+  var ADV_NEG = /(不會|絕不|絕無|從不)(以|用|透過|主動|要求|打電話|來電|傳|請您?|叫|指示|通知|派|向|跟|索|收取|有監管)|沒有(監管|所謂)|(請勿|切勿|勿|切記不)(任意|輕易|隨意)?(點|按|開啟|提供|交付|輸入|匯款給?陌生|依[^。]{0,6}指示|聽信|相信|轉傳|(透露|洩)[^。,]{0,10}(密碼|驗證碼|帳號|帳戶|卡號|個人?資|身分證|信用卡))/;
+  // 「…都是詐騙」：前面講的是別人的手法。「這不是詐騙」不算
+  var ADV_FAKE = /(?<!不)(都是|就是|一定是|即是|必是|是)(詐騙|詐欺|騙人)/;
+  // 反話後面又接著叫你做事，就不是反話了
+  var ORDER = /請(?!勿)|須|務必|配合|〔/;
   // 只提到「小心詐騙」不夠：歹徒也會用這句開頭。同一句還要教你掛斷、查證，才算宣導
   var ADV_TOPIC = /(防詐|反詐|謹防|慎防|小心|提防|當心|嚴防|防範)[^。]{0,14}(詐|騙)|(詐騙|詐欺|防詐)[^。]{0,8}(提醒|宣導|手法|猖獗|頻傳)|(提醒|宣導|呼籲)[^。]{0,20}(詐騙|詐欺)/;
   var ADV_TELL = /(撥|打|電洽|洽詢?)(打|電話)?165|165(查證|諮詢|求證)|掛(斷|掉)|查證|求證|報警|不要|別(理|點|信|給|急)|勿/;
   // 有連結、有加 LINE，或叫你「請立即轉帳、點、輸入」的，就算夾了宣導的話，也只略過宣導那一小段
-  var LURE = /〔連結〕|〔平台〕|加line好友|請(您|你)?(立即|立刻|馬上|儘速|盡速|盡快|儘快|務必|先|於[^,。]{0,8}前)?(將|把|依照|配合|點|輸入|匯|轉|存入|繳|操作)/;
+  var LURE = /〔連結〕|〔平台〕|加line好友|請(您|你)?(立即|立刻|馬上|儘速|盡速|盡快|儘快|務必|先)?(至|到|前往|用|使用)[^。,!?\n]{0,8}(atm|提款機|櫃員機|網(路)?銀(行)?|超商|便利商店)|請(您|你)?(立即|立刻|馬上|儘速|盡速|盡快|儘快|務必|先|於[^,。]{0,8}前)?(將|把|依照|配合|點|輸入|匯|轉|存入|繳|操作)/;
 
   var NEGATED_PAY = /(不用|不需要?|無需|不必)(先)?(匯|付|繳|轉)(款|錢|費)?(任何)?(款項|費用|訂金)?/g;
 
@@ -353,16 +375,24 @@
 
   function withoutAdvisory(text) {
     return text.split(/(?<=[。!?\n;])/).map(function (s) {
-      var not = ADV_NOT.test(s), topic = ADV_TOPIC.test(s);
-      if (!not && !topic) return s;
-      var inList = false, rest = '';
+      var topic = ADV_TOPIC.test(s);
+      if (!topic && !ADV_NEG.test(s) && !ADV_FAKE.test(s)) return s;
+      var inList = false, wasNeg = false, rest = '';
       s.split(/(?<=[,、:])/).forEach(function (c) {
-        // 「不會要求您提供密碼、交付提款卡」：用頓號接著列的，也是反過來講的
-        if (ADV_NOT.test(c) || (inList && !ADV_TOPIC.test(c))) { inList = c.slice(-1) === '、'; return; }
-        inList = false;
-        if (!ADV_TOPIC.test(c) || LURE.test(c)) rest += c; // 「為防範詐騙請立即將存款…」是在催你，不是宣導
+        var neg = c.match(ADV_NEG);
+        inList = inList || (wasNeg && /^(或|及|以及|和|與)/.test(c)); // 「請勿點連結、提供個資,或依指示操作atm」
+        if (neg && !ORDER.test(c.slice(neg.index + neg[0].length))) {
+          rest += c.slice(0, neg.index);
+          wasNeg = true;
+          inList = c.slice(-1) === '、';
+        } else if (inList && c.length <= 14 && !ORDER.test(c) && !/您的|你的|將|把/.test(c)) {
+          inList = c.slice(-1) === '、'; // 「不會要求您提供密碼、交付提款卡」：頓號接著列的，也是反話
+        } else {
+          inList = wasNeg = false;
+          if (LURE.test(c) || (!ADV_FAKE.test(c) && !ADV_TOPIC.test(c))) rest += c; // 「為防範詐騙請立即將存款…」是在催你，不是宣導
+        }
       });
-      return (not || ADV_TELL.test(s)) && !LURE.test(s) && !hasHardSign(rest) ? '' : rest;
+      return topic && ADV_TELL.test(s) && !LURE.test(s) && !hasHardSign(rest) ? '' : rest;
     }).join('');
   }
 

@@ -224,10 +224,10 @@ test('任何人都能放東西的平台不算官方網址', () => {
     assert.ok(!r.links.find((l) => l.host === host).flags.includes('official'), host);
   }
   assert.ok(E.analyze('https://sites.google.com/view/nhi-update').links[0].flags.includes('free-host'));
-  for (const u of ['https://www.google.com:443/url?q=https://evil.example', 'https://google.com./url?q=https://evil.example', 'https://www.google.com/%75rl?q=https://evil.example', 'https://maps.google.com/url?q=https://evil.example']) {
+  for (const u of ['https://www.google.com:443/url?q=https://evil.example', 'https://google.com./url?q=https://evil.example', 'https://www.google.com/%75rl?q=https://evil.example', 'https://maps.google.com/url?q=https://evil.example', 'https://www.google.com/maps/../url?q=https://evil.example', 'https://www.google.com/maps/%2e%2e/url?q=https://evil.example', 'https://www.google.com/search?q=x&btnI=1']) {
     assert.ok(!E.analyze(u).links[0].flags.includes('official'), u);
   }
-  for (const u of ['https://www.google.com/maps/place/x', 'https://www.google.com/search?q=x', 'https://www.google.com']) {
+  for (const u of ['https://www.google.com/maps/place/x', 'https://www.google.com', 'https://www.gov.tw/a?b=c#d', 'www.gov.tw']) {
     assert.ok(E.analyze(u).links[0].flags.includes('official'), u);
   }
   // 正常人也常貼表單、影片、地圖
@@ -248,6 +248,10 @@ test('訊息裡夾一句「小心詐騙」，不會讓整句過關', () => {
     '165提醒您：您的帳戶已被列為警示帳戶，為防範詐騙請立即將存款移轉至國家保管帳戶',
     '請勿相信外面的詐騙，我們是正規投資，保證獲利，老師帶單，加LINE：abc888',
     '匯款時行員若問，請說是買房，勿提及投資',
+    '把存款轉到監管帳戶就不會有問題',
+    '本行不會主動來電、請立即將存款轉入監管帳戶',
+    '這不是詐騙是金管會退稅，請提供提款卡和密碼',
+    '本行不會要求提供密碼，請至ATM操作解除分期付款設定',
     '為避免詐騙，請直接聯絡本專員處理，並準備提款卡交給外派人員',
     '請勿點擊不明連結，您名下帳戶涉嫌詐欺案，檢察官將派專員到府收取提款卡'
   ]) assert.strictEqual(E.analyze(text, { model: null }).level, 'high', text);
@@ -259,7 +263,7 @@ test('網址藏 @，前面夾引號或頓號也看得出真正的網站', () => 
     assert.strictEqual(l.host, 'evil-site.example', u);
     assert.ok(l.flags.includes('at-trick') && !l.flags.includes('official'), u);
   }
-  for (const u of ['https://www.gov.tw官方》@evil-site.example/a', 'https://www.gov.tw／login@evil-site.example', 'https：／／www.gov.tw？a@evil-site.example/a', 'https://www.gov.tw' + 'x'.repeat(300) + '@evil-site.example/a']) {
+  for (const u of ['https://www.gov.tw官方》@evil-site.example/a', 'https://www.gov.tw／login@evil-site.example', 'https：／／www.gov.tw？a@evil-site.example/a', 'https://www.gov.tw℀@evil-site.example/a', 'https://www.gov.tw，service@evil-site.example/login', 'https://shop.github.io,a@evil.github.io/x', 'https://www.gov.tw' + 'x'.repeat(300) + '@evil-site.example/a']) {
     assert.ok(E.analyze(`請點 ${u}`).links[0].flags.includes('at-trick'), u.slice(0, 40));
   }
   // 自家網址後面緊接自家信箱，不是障眼法；中間的字也不能被當成網址吃掉
@@ -288,4 +292,24 @@ test('銀行、警方真的在提醒的句子，還是不該誤報', () => {
     '小心假投資詐騙，歹徒以保證獲利吸引民眾加入LINE群組，有疑問請撥165查證。',
     '請同仁把存摺影本交給會計人員，謝謝。'
   ]) assert.strictEqual(E.analyze(text).level, 'none', text);
+});
+
+test('隨機湊 2 萬個怪網址：工具說是官方的，瀏覽器一定也連到同一個官方網站', () => {
+  const parts = ['https://', 'http://', 'https:\\\\', 'HTTPS://', 'www.', 'www.gov.tw', 'gov.tw', 'google.com', 'fetc.net.tw', 'esunbank.com.tw', 'evil.example', 'evil.top', 'github.io', '@', '@@', ':', ':443', ':x', '/', '//', '\\', '／', '？', '＃', '＼', '℀', '%2e', '%2F', '%40', '..', '.', '/../', '/%2e%2e/', '?', '#', ',', '，', '、', '。', '「', '》', "'", '"', '$', '信箱', 'a', '-', 'maps', 'url?q=', 'xn--', 'ｇｏｖ', '①', 'ß', '\u200b', '\u00ad'];
+  let seed = 20261224;
+  const pick = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n); };
+  let official = 0;
+  for (let i = 0; i < 20000; i++) {
+    let raw = parts[pick(4)];
+    for (let k = 2 + pick(7); k > 0; k--) raw += parts[4 + pick(parts.length - 4)];
+    const links = E.analyze(raw, { model: null }).links.filter((l) => l.flags.includes('official'));
+    if (!links.length) continue;
+    official++;
+    let real;
+    try { real = new URL(raw).hostname.replace(/\.$/, ''); } catch (e) { continue; } // 瀏覽器也打不開
+    if (!/^[a-z0-9.\-]+$/.test(real)) continue; // 這種主機名註冊不到
+    if (/[，、。「》"']/.test(raw)) continue; // 中文標點會把網址切斷，連去哪裡要看哪個 App，上面另外測
+    assert.ok(links.some((l) => new URL(/^https?:/.test(l.url) ? l.url : 'https://' + l.url).hostname.replace(/\.$/, '') === real), JSON.stringify(raw) + ' → ' + real + '，工具說 ' + links.map((l) => l.host));
+  }
+  assert.ok(official > 200, `官方網址只湊出 ${official} 個，這題等於沒考`);
 });
