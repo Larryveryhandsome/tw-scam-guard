@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1f4e79">
+<title>防詐小幫手</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#111; --sub:#444; --line:#888; --btn:#1f4e79; --btnink:#fff;
+          --high:#a80000; --highbg:#ffe9e9; --mid:#6b4a00; --midbg:#fff1c2; --ok:#1d3f5c; --okbg:#e7eef5; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#121212; --card:#1e1e1e; --ink:#f2f2f2; --sub:#d0d0d0; --line:#8a8a8a; --btn:#9cc7f0; --btnink:#0b1a2a;
+            --high:#ffb4ab; --highbg:#3d0f0f; --mid:#ffd970; --midbg:#382b00; --ok:#c4ddf5; --okbg:#17283a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:22px/1.6 system-ui, "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif; overflow-wrap:anywhere; }
+  main { max-width:40rem; margin:0 auto; padding:16px; }
+  h1 { font-size:30px; margin:4px 0 12px; }
+  label { display:block; font-weight:700; margin-bottom:6px; }
+  textarea { width:100%; min-height:9em; padding:12px; font:inherit; color:var(--ink); background:var(--card); border:3px solid var(--line); border-radius:12px; }
+  button, a.btn { display:block; width:100%; min-height:64px; margin-top:12px; padding:12px; font:inherit; font-weight:700; text-align:center; text-decoration:none; border-radius:12px; border:3px solid var(--btn); cursor:pointer; }
+  .primary { background:var(--btn); color:var(--btnink); font-size:28px; }
+  .plain { background:var(--card); color:var(--ink); }
+  :focus-visible { outline:4px solid #e69500; outline-offset:2px; }
+  #result { margin-top:20px; }
+  .verdict { border:5px solid; border-radius:14px; padding:14px; display:flex; gap:12px; align-items:center; font-size:30px; font-weight:800; line-height:1.35; margin:0; }
+  .verdict svg { flex:0 0 56px; width:56px; height:56px; }
+  .high .verdict { color:var(--high); background:var(--highbg); }
+  .caution .verdict { color:var(--mid); background:var(--midbg); border-style:dashed; }
+  .none .verdict { color:var(--ok); background:var(--okbg); border-style:dotted; }
+  h2 { font-size:24px; margin:18px 0 6px; }
+  li { margin-bottom:10px; }
+  ul, ol { padding-left:1.3em; margin:0; }
+  .why { display:block; font-size:20px; color:var(--sub); }
+  .call { background:#a80000; border-color:#a80000; color:#fff; font-size:28px; }
+  summary { min-height:48px; padding:8px 0; font-weight:700; cursor:pointer; }
+  footer { margin-top:28px; font-size:20px; color:var(--sub); border-top:2px solid var(--line); padding-top:12px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>防詐小幫手</h1>
+  <label for="msg">把收到的訊息或簡訊貼在下面</label>
+  <textarea id="msg" maxlength="20000" placeholder="在這裡長按，選「貼上」"></textarea>
+  <button type="button" class="plain" id="paste">貼上</button>
+  <button type="button" class="primary" id="check">幫我看</button>
+  <div id="hint" role="status"></div>
+  <noscript><p>這個網頁需要開啟 JavaScript 才能判斷。有疑問請撥 165。</p></noscript>
+
+  <section id="result" class="hidden" aria-live="polite">
+    <p class="verdict" id="verdict" tabindex="-1"><span id="icon"></span><span id="verdictText"></span></p>
+    <p id="verdictEn" lang="en" class="hidden"></p>
+    <div id="whyBox"><h2>為什麼</h2><ul id="reasons"></ul></div>
+    <h2>現在怎麼做</h2>
+    <ol id="actions"></ol>
+    <a class="btn call" href="tel:165">撥 165</a>
+    <button type="button" class="plain" id="share">傳給家人看</button>
+    <button type="button" class="plain" id="clear">清掉，看下一則</button>
+  </section>
+
+  <footer>
+    <p>內容只在這支手機上判斷，不會傳出去。</p>
+    <p id="listInfo"></p>
+    <details lang="en">
+      <summary>English</summary>
+      <p>Scam checker for Traditional Chinese messages in Taiwan. It runs on this device and sends nothing. Tap an example:</p>
+      <button type="button" class="plain" data-ex="【停車費催繳】您有一筆停車費 120 元逾期未繳，請於今日內完成繳納，以免加收罰鍰：https://parking-pay.example.top/tw">Fake parking fee</button>
+      <button type="button" class="plain" data-ex="您的租金補貼已經通過審核，請點我填寫資料領取">“Subsidy approved, tap here”</button>
+      <button type="button" class="plain" data-ex="阿姨，這禮拜六中午家裡聚餐，十二點開飯，記得帶弟弟一起來喔">Family lunch invitation</button>
+    </details>
+  </footer>
+</main>
+<script>
+/*__LISTS__*/
+</script>
+<script>
+/*__MODEL__*/
+</script>
+<script>
+/*__ENGINE__*/
+</script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var VERDICT = {
+    high: ['很可能是詐騙', '<path d="M17 3h22l14 14v22L39 53H17L3 39V17z" fill="currentColor"/><path d="M19 19l18 18M37 19L19 37" stroke="var(--highbg)" stroke-width="6"/>'],
+    caution: ['要小心', '<path d="M28 4l26 46H2z" fill="currentColor"/><path d="M28 20v15M28 40v5" stroke="var(--midbg)" stroke-width="6"/>'],
+    none: ['沒看到詐騙特徵（不代表安全）', '<circle cx="28" cy="28" r="24" fill="none" stroke="currentColor" stroke-width="5"/><path d="M20 21c0-11 17-11 17 0 0 7-9 7-9 15M28 40v5" fill="none" stroke="currentColor" stroke-width="5"/>']
+  };
+  var EN = { high: 'Very likely a scam.', caution: 'Be careful.', none: 'No scam signs found. This does not mean safe.' };
+  var english = !/^zh/i.test(navigator.language || 'zh');
+  var lastShare = '';
+
+  function el(tag, text, cls) {
+    var n = document.createElement(tag);
+    n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  }
+  function hint(s) { $('hint').textContent = s || ''; }
+  function reset() { $('result').className = 'hidden'; lastShare = ''; hint(''); }
+
+  function check() {
+    var text = $('msg').value.trim();
+    if (!text) { reset(); hint('請先把訊息貼到框框裡。'); return; }
+    hint('');
+    var r;
+    try { r = TWSG.analyze(text); }
+    catch (e) { reset(); hint('這支手機沒辦法判斷這則訊息。有疑問請撥 165。'); return; }
+    $('result').className = r.level;
+    $('icon').innerHTML = '<svg viewBox="0 0 56 56" aria-hidden="true">' + VERDICT[r.level][1] + '</svg>';
+    $('verdictText').textContent = VERDICT[r.level][0];
+    $('verdictEn').textContent = EN[r.level];
+    $('verdictEn').className = english ? '' : 'hidden';
+    $('reasons').textContent = '';
+    r.reasons.slice(0, 4).forEach(function (x) {
+      var li = el('li', x.text);
+      if (x.evidence) li.appendChild(el('span', '看到的字：' + x.evidence, 'why'));
+      $('reasons').appendChild(li);
+    });
+    $('whyBox').className = r.reasons.length ? '' : 'hidden';
+    $('actions').textContent = '';
+    r.actions.slice(0, 3).forEach(function (a) { $('actions').appendChild(el('li', a)); });
+    // 傳給家人時把網址拆開，免得家人誤點
+    var safe = text.slice(0, 300).replace(/https?:\/\//gi, '（網址）').replace(/\.(?=[a-z])/gi, '[.]');
+    lastShare = '防詐小幫手看這則訊息：' + VERDICT[r.level][0] + '\n' +
+      r.reasons.slice(0, 2).map(function (x) { return '・' + x.text; }).join('\n') +
+      '\n\n訊息內容（先不要點裡面的網址）：\n' + safe + '\n\n有疑問打 165。';
+    $('verdict').focus();
+    $('verdict').scrollIntoView({ block: 'start' });
+  }
+
+  $('check').addEventListener('click', check);
+  $('msg').addEventListener('input', reset);
+  $('clear').addEventListener('click', function () { $('msg').value = ''; reset(); window.scrollTo(0, 0); $('msg').focus(); });
+
+  $('paste').addEventListener('click', function () {
+    var fail = function () { $('msg').focus(); hint('沒辦法自動貼上。請在框框裡長按，再選「貼上」。'); };
+    if (!navigator.clipboard || !navigator.clipboard.readText) return fail();
+    navigator.clipboard.readText().then(function (t) {
+      if (!t) return fail();
+      reset(); $('msg').value = t.slice(0, TWSG.MAX_INPUT); hint('貼好了，按「幫我看」。');
+    }, fail);
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-ex]'), function (b) {
+    b.addEventListener('click', function () { english = true; reset(); $('msg').value = b.getAttribute('data-ex'); check(); });
+  });
+
+  function copy() {
+    var fail = function () { hint('這支手機沒辦法分享，請直接打電話給家人。'); };
+    if (!navigator.clipboard) return fail();
+    navigator.clipboard.writeText(lastShare).then(function () { hint('已經複製好了，打開 LINE 貼給家人。'); window.scrollTo(0, 0); }, fail);
+  }
+  $('share').addEventListener('click', function () {
+    if (!navigator.share) return copy();
+    navigator.share({ text: lastShare }).catch(function (e) { if (e && e.name !== 'AbortError') copy(); });
+  });
+
+  var m = TWSG.lists;
+  $('listInfo').textContent = m
+    ? '官方通報名單下載日期：' + m.downloaded + '（內政部警政署、數位發展部數位產業署）。名單沒查到不代表安全。'
+    : '這一版沒有內建官方通報名單。';
+
+  // Android「分享到防詐小幫手」：文字放在 # 後面，不會送到伺服器；讀完立刻從網址列清掉
+  if (location.hash.indexOf('#s=') === 0) {
+    try { $('msg').value = decodeURIComponent(location.hash.slice(3)); } catch (e) { /* 壞掉的內容就忽略 */ }
+    history.replaceState(null, '', location.pathname);
+    if ($('msg').value) check();
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
+})();
+</script>
+</body>
+</html>
