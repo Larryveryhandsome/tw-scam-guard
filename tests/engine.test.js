@@ -249,6 +249,9 @@ test('訊息裡夾一句「小心詐騙」，不會讓整句過關', () => {
     '請勿相信外面的詐騙，我們是正規投資，保證獲利，老師帶單，加LINE：abc888',
     '匯款時行員若問，請說是買房，勿提及投資',
     '把存款轉到監管帳戶就不會有問題',
+    '您是詐欺共犯，帳戶已凍結，檢察官要求您把存款轉到監管帳戶',
+    '本行不會主動跟您聯絡關於帳戶安全的事情也不會打電話給您，可是現在您的存款得轉到監管帳戶才安全',
+    '本行不會向您索取密碼現在立即將存款轉入監管帳戶',
     '本行不會主動來電、請立即將存款轉入監管帳戶',
     '這不是詐騙是金管會退稅，請提供提款卡和密碼',
     '本行不會要求提供密碼，請至ATM操作解除分期付款設定',
@@ -263,7 +266,7 @@ test('網址藏 @，前面夾引號或頓號也看得出真正的網站', () => 
     assert.strictEqual(l.host, 'evil-site.example', u);
     assert.ok(l.flags.includes('at-trick') && !l.flags.includes('official'), u);
   }
-  for (const u of ['https://www.gov.tw官方》@evil-site.example/a', 'https://www.gov.tw／login@evil-site.example', 'https：／／www.gov.tw？a@evil-site.example/a', 'https://www.gov.tw℀@evil-site.example/a', 'https://www.gov.tw，service@evil-site.example/login', 'https://shop.github.io,a@evil.github.io/x', 'https://www.gov.tw' + 'x'.repeat(300) + '@evil-site.example/a']) {
+  for (const u of ['https://www.gov.tw官方》@evil-site.example/a', 'https://www.gov.tw／login@evil-site.example', 'https：／／www.gov.tw？a@evil-site.example/a', 'https://www.gov.tw℀@evil-site.example/a', 'https:\\\\www.gov.tw／login@evil-site.example', 'https:///www.gov.tw／login@evil-site.example', 'https://www.gov.tw，信箱：a@evil-site.example', 'https://www.gov.tw，service@evil-site.example/login', 'https://shop.github.io,a@evil.github.io/x', 'https://www.gov.tw' + 'x'.repeat(300) + '@evil-site.example/a']) {
     assert.ok(E.analyze(`請點 ${u}`).links[0].flags.includes('at-trick'), u.slice(0, 40));
   }
   // 自家網址後面緊接自家信箱，不是障眼法；中間的字也不能被當成網址吃掉
