@@ -60,6 +60,7 @@
   function baseNormalize(text) {
     var t = String(text == null ? '' : text).slice(0, MAX_INPUT);
     t = t.normalize('NFKC').replace(/[\u200B-\u200F\u2060\uFEFF\u00AD\uFE0F\u20E3]/g, '').toLowerCase();
+    t = t.replace(/[^\S\n]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n'); // 一長串空白先縮短，後面的比對才不會卡住
     t = t.replace(/hxxp/g, 'http').replace(/\[\.\]|\(\.\)|\[dot\]/g, '.');
     t = t.replace(/(\/\/[a-z0-9\-]+|[a-z0-9\-]{2,})。(com|tw|net|cc|top|shop|xyz|ly|me)(?![a-z])/g, '$1.$2');
     return t;
@@ -86,14 +87,22 @@
 
   var TLDS = 'com|net|org|tw|cc|top|shop|xyz|vip|icu|site|store|online|info|app|io|me|ly|co|is|gl|ee|do|at|gd|cn|hk|jp|kr|us|uk|ru|in|biz|club|live|life|fun|work|click|link|buzz|lat|cyou|cfd|sbs|bond|asia|pro|tv|ws|pw|tk|ml|ga|cf|gq|mobi|tech|space|world|today|win|bid|loan|monster|quest|rest|help|support|page|dev|sh|st|to|im|vc|la|ai|gov|edu';
   var URL_RE = new RegExp(
-    '(?:https?:\\/\\/[^\\s<>"\'，。！？、；「」『』（）【】《》\\u3000]+)' +
-    '|(?<![a-z0-9@._\\-])(?:[a-z0-9\\u00e0-\\u024f\\u0370-\\u04ff][a-z0-9\\u00e0-\\u024f\\u0370-\\u04ff\\-]*\\.)+(?:(?:' + TLDS + ')(?![a-z0-9\\-@])|xn--[a-z0-9\\-]+)(?:[\\/?#:][a-z0-9\\-._~:\\/?#\\[\\]@!$&()*+,;=%]*)?', 'g');
+    // 「https://看起來的網站@真正連去的網站」：@ 前面夾標點也要一起讀，不能讀到標點就停
+    '(?:https?:\\/\\/[a-z0-9\\-._~%!$&\'()*+,;=:、。「」"]{1,200}@[a-z0-9\\u00e0-\\u024f\\u0370-\\u04ff][^\\s<>"\'，。！？、；「」『』（）【】《》\\u3000]*)' +
+    '|(?:https?:\\/\\/[^\\s<>"\'，。！？、；「」『』（）【】《》\\u3000]+)' +
+    '|(?<![a-z0-9@._\\-\\u00e0-\\u024f\\u0370-\\u04ff])(?:[a-z0-9\\u00e0-\\u024f\\u0370-\\u04ff][a-z0-9\\u00e0-\\u024f\\u0370-\\u04ff\\-]*\\.)+(?:(?:' + TLDS + ')(?![a-z0-9\\-@])|xn--[a-z0-9\\-]+)(?:[\\/?#:][a-z0-9\\-._~:\\/?#\\[\\]@!$&()*+,;=%]*)?', 'g');
 
   var TWO_LEVEL = /\.(com|net|org|gov|edu|idv|game|ebiz|club|mil)\.tw$|\.(com|net|org|gov)\.(cn|hk)$|\.(co|or|ne|go)\.(jp|kr|uk)$|\.com\.(au|sg|my)$/;
   var SHARED_SUFFIX = ['github.io', 'pages.dev', 'workers.dev', 'netlify.app', 'vercel.app', 'web.app', 'firebaseapp.com', 'blogspot.com', 'weebly.com', 'wixsite.com', 'cloudfront.net', 'cloudflare.net', 'herokuapp.com', 'eu.cc', 'it.com', 'sites.google.com', 'trycloudflare.com', 'ngrok.io', 'ngrok-free.app', 'r2.dev'];
   var SHORTENERS = ['bit.ly', 'reurl.cc', 'pse.is', 'lihi.cc', 'lihi1.com', 'lihi2.com', 'lihi3.com', 'lihi.tv', 'tinyurl.com', 'ppt.cc', 't.ly', 'is.gd', 'goo.gl', 'rb.gy', 'cutt.ly', 'shorturl.at', 'ow.ly', 'buff.ly', 't.co', 's.id', 'rebrand.ly', '0rz.tw', 'myppt.cc', 'supr.link', 'maac.io', 'picsee.io', 'psee.io', 'tiny.cc', 'v.gd', 'gg.gg', 'lurl.cc'];
   var ODD_TLD = /\.(top|shop|xyz|vip|icu|cyou|cfd|sbs|bond|click|buzz|lat|monster|quest|rest|cc|tk|ml|ga|cf|gq|loan|win|bid|pw|site|store|online|live|fun|work)$/;
-  var OFFICIAL = ['gov.tw', 'edu.tw', 'bot.com.tw', 'landbank.com.tw', 'tcb-bank.com.tw', 'firstbank.com.tw', 'hncb.com.tw', 'bankchb.com', 'chb.com.tw', 'megabank.com.tw', 'cathaybk.com.tw', 'cathaylife.com.tw', 'cathay-ins.com.tw', 'cathaysec.com.tw', 'ctbcbank.com', 'esunbank.com', 'esunbank.com.tw', 'taishinbank.com.tw', 'fubon.com', 'sinopac.com', 'feib.com.tw', 'scsb.com.tw', 'linebank.com.tw', 'skbank.com.tw', 'ubot.com.tw', 'yuantabank.com.tw', 'yuanta.com.tw', 'kgibank.com.tw', 'rakuten-bank.com.tw', 'nextbank.com.tw', 't-cat.com.tw', 'hct.com.tw', 'ecan.com.tw', '7-11.com.tw', '7-eleven.com.tw', 'family.com.tw', 'fetc.net.tw', 'cht.com.tw', 'emome.net', 'hinet.net', 'taiwanmobile.com', 'fetnet.net', 'taipower.com.tw', 'thsrc.com.tw', 'shopee.tw', 'momoshop.com.tw', 'pchome.com.tw', 'books.com.tw', 'ruten.com.tw', 'line.me', 'lin.ee', 'google.com', 'forms.gle', 'youtube.com', 'youtu.be', 'apple.com', 'facebook.com', 'instagram.com', 'microsoft.com', '104.com.tw', '1111.com.tw', '591.com.tw'];
+  var OFFICIAL = ['gov.tw', 'edu.tw', 'bot.com.tw', 'landbank.com.tw', 'tcb-bank.com.tw', 'firstbank.com.tw', 'hncb.com.tw', 'bankchb.com', 'chb.com.tw', 'megabank.com.tw', 'cathaybk.com.tw', 'cathaylife.com.tw', 'cathay-ins.com.tw', 'cathaysec.com.tw', 'ctbcbank.com', 'esunbank.com', 'esunbank.com.tw', 'taishinbank.com.tw', 'fubon.com', 'sinopac.com', 'feib.com.tw', 'scsb.com.tw', 'linebank.com.tw', 'skbank.com.tw', 'ubot.com.tw', 'yuantabank.com.tw', 'yuanta.com.tw', 'kgibank.com.tw', 'rakuten-bank.com.tw', 'nextbank.com.tw', 't-cat.com.tw', 'hct.com.tw', 'ecan.com.tw', '7-11.com.tw', '7-eleven.com.tw', 'family.com.tw', 'fetc.net.tw', 'cht.com.tw', 'emome.net', 'taiwanmobile.com', 'fetnet.net', 'taipower.com.tw', 'thsrc.com.tw', 'shopee.tw', 'momoshop.com.tw', 'pchome.com.tw', 'books.com.tw', 'ruten.com.tw', 'apple.com', '104.com.tw', '1111.com.tw', '591.com.tw'];
+  // 這幾家只認下面列的主機名：同一個網域底下也有任何人都能放東西的地方
+  var OFFICIAL_HOST = ['google.com', 'accounts.google.com', 'myaccount.google.com', 'support.google.com', 'maps.google.com', 'play.google.com', 'pay.google.com', 'maps.app.goo.gl', 'hinet.net', 'microsoft.com', 'account.microsoft.com', 'support.microsoft.com', 'store.line.me', 'access.line.me', 'help.line.me', 'terms.line.me'];
+  // 大家都能建表單、檔案、粉專、影片的平台：網域是真的，內容是誰放的不知道
+  var USER_PAGE = ['google.com', 'forms.gle', 'youtube.com', 'youtu.be', 'facebook.com', 'fb.me', 'instagram.com', 'forms.office.com', 'forms.microsoft.com', 'onedrive.live.com', '1drv.ms', 'line.me', 'hinet.net'];
+  var REDIRECT = /^(https?:\/\/)?(www\.)?google\.com\/(url|amp)\b/;
+  var FRIEND_LINK = /^(https?:\/\/)?((page\.)?line\.me|lin\.ee)\//;
   // 品牌字樣出現在網域裡、但網域不是官方 → 假冒嫌疑。ANY 是子字串比對，PART 要整段相同
   var BRAND_ANY = ['cathaybk', 'ctbc', 'esunbank', 'fubon', 'taishin', 'sinopac', 'megabank', 'firstbank', 'linebank', 'shopee', 'fetc', 'taipower', 't-cat', 'tcat', 'momoshop', 'pchome', 'thsrc', 'chunghwa', 'twpost', 'etax'];
   var BRAND_PART = ['post', 'esun', 'cathay', 'line', 'cht', 'hct', 'apple', 'google', 'facebook', 'nhi', 'npa', 'fsc', 'moj', 'mvdis'];
@@ -113,23 +122,32 @@
     var rest = url.replace(/^https?:\/\//, '');
     var authority = rest.split(/[\/?#\\]/)[0];
     var hasAt = authority.indexOf('@') >= 0;
+    var before = (authority.match(/^[a-z0-9.\-]+/) || [''])[0].replace(/^www\./, '');
     var host = authority.split('@').pop().replace(/:\d*$/, '').replace(/^\.+|\.+$/g, '');
     if (!host || host.indexOf('.') < 0) return null;
     var bare = host.replace(/^www\./, '');
     var isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
     var domain = isIp ? host : registrable(bare);
     var flags = [];
-    var official = !hasAt && OFFICIAL.some(function (d) { return endsWithDomain(bare, d); });
-    var shared = SHARED_SUFFIX.some(function (s) { return bare.endsWith('.' + s); });
+    // 「https://店家網址,service@店家網址」只是網址後面接信箱，不是障眼法
+    if (hasAt && before.indexOf('.') > 0 && registrable(before) === domain) hasAt = false;
+    var shared = SHARED_SUFFIX.some(function (s) { return endsWithDomain(bare, s); });
+    var friend = !hasAt && FRIEND_LINK.test(url);
+    var redirect = REDIRECT.test(url);
+    var official = !hasAt && !shared && !friend && !redirect &&
+      (OFFICIAL_HOST.indexOf(bare) >= 0 || OFFICIAL.some(function (d) { return endsWithDomain(bare, d); }));
+    var userPage = !official && !friend && USER_PAGE.some(function (d) { return endsWithDomain(bare, d); });
     if (official) flags.push('official');
-    if (SHORTENERS.indexOf(domain) >= 0) flags.push('short');
+    if (friend) flags.push('friend');
+    if (userPage) flags.push('user-page');
+    if (redirect || (!official && SHORTENERS.indexOf(domain) >= 0)) flags.push('short');
     if (hasAt) flags.push('at-trick');
-    if (!official) {
+    if (!official && !friend) {
       if (isIp) flags.push('ip');
       if (/(^|\.)xn--/.test(host) || /[^\x00-\x7f]/.test(host)) flags.push('punycode');
       if (!isIp && ODD_TLD.test(domain) && flags.indexOf('short') < 0) flags.push('odd-tld');
       if (shared) flags.push('free-host');
-      if (!isIp && flags.indexOf('short') < 0) {
+      if (!isIp && !userPage && flags.indexOf('short') < 0) {
         var parts = bare.split(/[.\-]/);
         var govLike = /(^|[.\-])gov([.\-]|$)|gov-?tw/.test(bare) && !/\.gov$/.test(bare);
         var brand = BRAND_ANY.some(function (b) { return bare.indexOf(b) >= 0; }) ||
@@ -293,8 +311,13 @@
 
   var CONFIRMED = /(確認|問)過(了)?.{0,6}(是)?(本人|他|她|弟|哥|姊|姐|妹|爸|媽)|(已|剛)(經)?(打電話|當面|視訊).{0,12}(確認|問過)|(打電話|當面|視訊)(跟他|跟她)?確認(過|了)/;
 
-  // 銀行、警方、公司的「提醒你不要…」句子：裡面的詞不算詐騙特徵（只略過那一句）
-  var ADVISORY = /(不會|絕不|絕無|從不)(以|用|透過|主動|要求|打電話|來電|傳|請|叫|指示|通知您?操作)|(請勿|切勿|勿|切記不)(任意|輕易|隨意)?(點|按|開啟|提供|透露|交付|輸入|匯款給?陌生|依[^。]{0,6}指示|聽信|相信|轉傳|洩)|(防詐|反詐|謹防|慎防|小心|提防|當心|嚴防|防範)[^。]{0,14}(詐|騙)|(詐騙|詐欺|防詐)[^。]{0,8}(提醒|宣導|手法|猖獗|頻傳)|(提醒|宣導|呼籲)[^。]{0,20}(詐騙|詐欺)|(都是|就是|一定是|即是|必是|是)(詐騙|詐欺|騙人)/;
+  // 銀行、警方、公司的「提醒你不要…」句子：裡面的詞是反過來講的，不算詐騙特徵
+  var ADV_NOT = /(不會|絕不|絕無|從不)(以|用|透過|主動|要求|打電話|來電|傳|請|叫|指示|通知您?操作)|(請勿|切勿|勿|切記不)(任意|輕易|隨意)?(點|按|開啟|提供|透露|交付|輸入|匯款給?陌生|依[^。]{0,6}指示|聽信|相信|轉傳|洩)|(都是|就是|一定是|即是|必是|是)(詐騙|詐欺|騙人)/;
+  // 只提到「小心詐騙」不夠：歹徒也會用這句開頭。同一句還要教你掛斷、查證，才算宣導
+  var ADV_TOPIC = /(防詐|反詐|謹防|慎防|小心|提防|當心|嚴防|防範)[^。]{0,14}(詐|騙)|(詐騙|詐欺|防詐)[^。]{0,8}(提醒|宣導|手法|猖獗|頻傳)|(提醒|宣導|呼籲)[^。]{0,20}(詐騙|詐欺)/;
+  var ADV_TELL = /(撥|打|電洽|洽詢?)(打|電話)?165|165(查證|諮詢|求證)|掛(斷|掉)|查證|求證|報警|不要|別(理|點|信|給|急)|勿/;
+  // 有連結、有加 LINE，或叫你「請立即轉帳、點、輸入」的，就算夾了宣導的話，也只略過宣導那一小段
+  var LURE = /〔連結〕|〔平台〕|加line好友|請(您|你)?(立即|立刻|馬上|儘速|盡速|盡快|儘快|務必|先|於[^,。]{0,8}前)?(將|把|依照|配合|點|輸入|匯|轉|存入|繳|操作)/;
 
   var NEGATED_PAY = /(不用|不需要?|無需|不必)(先)?(匯|付|繳|轉)(款|錢|費)?(任何)?(款項|費用|訂金)?/g;
 
@@ -306,7 +329,12 @@
   };
 
   function withoutAdvisory(text) {
-    return text.split(/(?<=[。!?\n;])/).filter(function (s) { return !ADVISORY.test(s); }).join('');
+    return text.split(/(?<=[。!?\n;])/).map(function (s) {
+      var not = ADV_NOT.test(s), topic = ADV_TOPIC.test(s);
+      if (!not && !topic) return s;
+      if ((not || ADV_TELL.test(s)) && !LURE.test(s)) return '';
+      return s.split(/(?<=[,、:])/).filter(function (c) { return !ADV_NOT.test(c) && !ADV_TOPIC.test(c); }).join('');
+    }).join('');
   }
 
   function detect(text) {
@@ -428,7 +456,8 @@
 
   function extractLineIds(t) {
     var out = [], m;
-    var re = /line\s*id\s*(?:是|為|:|=|搜尋)?\s*[:：]?\s*(@?[a-z0-9][a-z0-9._\-]{2,19})(?![a-z0-9._\-\/])|(?:加(?:我|入)?的?\s*line|line)\s*(?:帳號)?\s*(?:是|為|:|=|搜尋)\s*(@?[a-z0-9][a-z0-9._\-]{2,19})(?![a-z0-9._\-\/])|加(?:我|入)?的?\s*line\s*(@[a-z0-9._\-]{3,19}|[a-z][a-z._\-]*\d[a-z0-9._\-]*)|line\.me\/(?:r\/)?ti\/p\/(~?@?[a-z0-9._\-]+)/g;
+    t = t.replace(/\s+/g, ' ');
+    var re = /line ?id ?(?:是|為|:|=|搜尋)? ?:? ?(@?[a-z0-9][a-z0-9._\-]{2,19})(?![a-z0-9._\-\/])|(?:加(?:我|入)?的? ?line|line) ?(?:帳號)? ?(?:是|為|:|=|搜尋) ?(@?[a-z0-9][a-z0-9._\-]{2,19})(?![a-z0-9._\-\/])|加(?:我|入)?的? ?line ?(@[a-z0-9._\-]{3,19}|[a-z][a-z._\-]{0,30}\d[a-z0-9._\-]{0,30})|line\.me\/(?:r\/)?ti\/p\/(~?@?[a-z0-9._\-]{1,40})/g;
     while ((m = re.exec(t)) !== null) {
       var id = (m[1] || m[2] || m[3] || m[4]).replace(/^~/, '');
       if (!/^https?$/.test(id) && out.indexOf(id) < 0) out.push(id);
@@ -436,13 +465,11 @@
     return out;
   }
 
-  var FRIEND_LINK = /^(https?:\/\/)?(line\.me|lin\.ee)\//;
-
   /* ---------- 6. 小模型：一張「兩個字 → 分數」的表，補規則沒寫到的講法 ---------- */
 
   // 中文一字、英文一詞、一串數字都算一個單位；連結只留記號；標點和空白是斷點
-  var UNIT = /〔連結〕|〔官網〕|[a-z]+|\d[\d,.]*|[%$]|[\p{Script=Han}\p{Script=Bopomofo}]|[^]/gu;
-  var KEEP = /^(〔連結〕|〔官網〕|[%$]|[\p{Script=Han}\p{Script=Bopomofo}])$/u;
+  var UNIT = /〔連結〕|〔官網〕|〔平台〕|[a-z]+|\d[\d,.]*|[%$]|[\p{Script=Han}\p{Script=Bopomofo}]|[^]/gu;
+  var KEEP = /^(〔連結〕|〔官網〕|〔平台〕|[%$]|[\p{Script=Han}\p{Script=Bopomofo}])$/u;
   var HAN = /^\p{Script=Han}$/u;
   var WIN = 45;
 
@@ -470,10 +497,15 @@
     return out;
   }
 
+  function has(link, flag) { return link.flags.indexOf(flag) >= 0; }
+  function mark(link) { return has(link, 'friend') ? ' 加line好友 ' : has(link, 'official') ? ' 〔官網〕 ' : ' 〔連結〕 '; }
+  function isExternal(link) { return !has(link, 'official') && !has(link, 'friend'); }
+
   function modelText(base, links) {
     var t = base;
     links.slice().sort(function (a, b) { return b.url.length - a.url.length; }).forEach(function (l) {
-      t = t.split(l.url).join(FRIEND_LINK.test(l.url) ? ' 加line好友 ' : l.flags.indexOf('official') >= 0 ? ' 〔官網〕 ' : ' 〔連結〕 ');
+      // 表單、影片這類平台連結給中性的記號：正常人也常貼，不該因為有連結就加分
+      t = t.split(l.url).join(has(l, 'user-page') && l.flags.length === 1 ? ' 〔平台〕 ' : mark(l));
     });
     return withoutAdvisory(compact(t));
   }
@@ -522,23 +554,22 @@
     var t = base;
     links.slice().sort(function (a, b) { return b.url.length - a.url.length; }).forEach(function (l) {
       // 加好友連結換成「加 LINE」特徵，其他網址移掉，避免網址裡的字干擾判斷
-      t = t.split(l.url).join(FRIEND_LINK.test(l.url) ? ' 加line好友 ' : ' 〔連結〕 ');
+      t = t.split(l.url).join(mark(l));
     });
     return compact(t);
   }
 
   function signals(base, links, lists) {
     var sig = detect(plainText(base, links));
-    var external = links.filter(function (l) { return l.flags.indexOf('official') < 0; });
-    external.forEach(function (l) { l.listed = isListed(l, lists); });
+    var external = links.filter(isExternal);
+    links.forEach(function (l) { l.listed = isListed(l, lists); });
     // .com.tw 這類要公司資料才能註冊的網域，沒有其他疑點時只列「要小心」
     var bad = external.filter(function (l) { return l.listed || l.flags.length > 0 || !/\.(com|org|net)\.tw$/.test(l.domain); });
     if (external.length) sig.anyLink = external[0].host;
     if (bad.length) sig.badLink = bad[0].host;
-    if (links.length > external.length) {
-      sig.officialLink = 'official';
-      if (!external.length) delete sig.clickLink; // 只附了官方網址，叫你點也正常
-    }
+    var official = links.filter(function (l) { return has(l, 'official'); });
+    if (official.length) sig.officialLink = 'official';
+    if (official.length && official.length === links.length) delete sig.clickLink; // 只附了官方網址，叫你點也正常
     return sig;
   }
 
@@ -548,13 +579,12 @@
     var links = extractLinks(base);
     var text = plainText(base, links);
     var sig = signals(base, links, lists);
-    var external = links.filter(function (l) { return l.flags.indexOf('official') < 0; });
     var lineIds = extractLineIds(compact(base));
 
     var reasons = [];
     var confirmed = CONFIRMED.test(text);
 
-    external.forEach(function (l) {
+    links.forEach(function (l) {
       if (l.listed) reasons.push({ level: 'high', cat: 'link', code: 'LIST_MATCH', text: '這個網址和官方通報名單相符，請再確認。', evidence: l.host });
     });
 

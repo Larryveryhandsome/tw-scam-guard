@@ -1,7 +1,7 @@
 // 離線用。只快取本站這幾個檔案，不快取、不轉送任何其他東西。
 // Copyright 2026 林其衞 (Larry) — Apache License 2.0
 'use strict';
-const CACHE = 'twsg-2979e14c61e8';
+const CACHE = 'twsg-649c2faced1b';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

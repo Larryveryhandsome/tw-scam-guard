@@ -209,3 +209,51 @@ test('否定句與已經付過的事不算要錢', () => {
   for (const t of ['看屋約週日下午，喜歡再談訂金，不用先匯任何款項', '昨天你幫我付的飯錢我轉回你帳戶了', '這個月房租我已經匯到您帳戶了，麻煩確認'])
     assert.strictEqual(E.analyze(t).level, 'none', t);
 });
+
+/* ---------- 安全檢查 2026-12-24 抓到的四個漏洞 ---------- */
+
+test('任何人都能放東西的平台不算官方網址', () => {
+  for (const [text, host] of [
+    ['您的帳戶異常，請立即填寫資料驗證：https://forms.gle/AbCd1234', 'forms.gle'],
+    ['國泰世華銀行通知：您的帳戶異常，請至 https://docs.google.com/forms/d/e/xyz/viewform 重新驗證', 'docs.google.com'],
+    ['您的帳戶異常，請點 https://www.google.com/url?q=https://evil.example.top/a 驗證', 'www.google.com'],
+    ['您有一筆停車費逾期未繳，請點 http://1-34-56-78.hinet-ip.hinet.net/pay 繳納', '1-34-56-78.hinet-ip.hinet.net']
+  ]) {
+    const r = E.analyze(text, { model: null });
+    assert.strictEqual(r.level, 'high', text);
+    assert.ok(!r.links.find((l) => l.host === host).flags.includes('official'), host);
+  }
+  assert.ok(E.analyze('https://sites.google.com/view/nhi-update').links[0].flags.includes('free-host'));
+  // 正常人也常貼表單、影片、地圖
+  for (const text of ['週六家長會活動報名，請填表單 https://forms.gle/AbCd1234', '這支影片好好笑 https://youtu.be/abc123', '晚上在這裡集合 https://maps.app.goo.gl/abc123']) {
+    assert.strictEqual(E.analyze(text).level, 'none', text);
+  }
+});
+
+test('訊息裡夾一句「小心詐騙」，不會讓整句過關', () => {
+  for (const text of [
+    '為防範詐騙，請立即將存款轉入監管帳戶，由檢察官保管',
+    '這裡是165反詐騙專線，您的帳戶涉及洗錢，請配合將存款轉到監管帳戶',
+    '提醒您小心詐騙，您的帳戶異常，請點 https://safe-check.example.top/a 驗證身分',
+    '本行不會以電話要求密碼，如需解除異常請點 https://verify-tw.example.top 輸入卡號'
+  ]) assert.strictEqual(E.analyze(text, { model: null }).level, 'high', text);
+});
+
+test('網址藏 @，前面夾引號或頓號也看得出真正的網站', () => {
+  for (const u of ["https://www.gov.tw'@evil-site.example/login", 'https://www.gov.tw、@evil-site.example/login', 'https://www.gov.tw@evil-site.example/login']) {
+    const l = E.analyze(`您的帳戶異常，請點 ${u} 驗證`).links[0];
+    assert.strictEqual(l.host, 'evil-site.example', u);
+    assert.ok(l.flags.includes('at-trick') && !l.flags.includes('official'), u);
+  }
+  // 自家網址後面緊接自家信箱，不是障眼法
+  assert.ok(!E.analyze('https://www.abc.com.tw,service@abc.com.tw').links[0].flags.includes('at-trick'));
+});
+
+test('灌一大串重複字也不會卡住（每種 2 萬字，3 秒內）', () => {
+  for (const u of [' ', '\t', 'line id ', 'line id' + ' '.repeat(50), '加line a', "http://a'", 'com.', 'a', 'à', '保.', '不會', '\n']) {
+    const text = u.repeat(Math.ceil(20000 / u.length)).slice(0, 19999) + '!';
+    const t0 = Date.now();
+    E.analyze(text);
+    assert.ok(Date.now() - t0 < 3000, `${JSON.stringify(u.slice(0, 10))} 花了 ${Date.now() - t0} 毫秒`);
+  }
+});
