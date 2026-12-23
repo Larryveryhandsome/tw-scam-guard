@@ -5,7 +5,7 @@
 ## 練習資料
 | 來源 | 則數 | 說明 |
 |---|---|---|
-| `parts/*.txt` | 4,225（去掉重複後） | AI 寫的假訊息（Anthropic Claude Haiku，2026-12-24），165 個小主題，詐騙和正常成對出題。沒有真人的訊息，電話、帳號、LINE ID、網址都是 `{代號}` |
+| `parts/*.txt` | 4,224（去掉重複後） | AI 寫的假訊息（Anthropic Claude Haiku，2026-12-24），165 個小主題，詐騙和正常成對出題。沒有真人的訊息，電話、帳號、LINE ID、網址都是 `{代號}` |
 | `eval/dev_ai.txt` | 80 | 第一份考題裡，本來就拿來改規則的那一半 |
 | `eval/dev_real.txt` | 41 | 政府網站引用的真實訊息裡，拿來開發的那一半（同一個網頁的題目不會分到兩邊） |
 
@@ -28,4 +28,4 @@ node tools/build_html.js
 試過但沒採用：把規則訊號也放進模型（真實訊息那半反而變差）、三字與四字組合（檔案變大、沒有變準）、讓模型取消規則的提醒（為了安全不做）。
 
 ---
-**English:** `model.js` is a logistic regression over adjacent character pairs. Practice data: 4,225 AI-written messages (Claude Haiku), plus the development halves of the two evaluation sets (80 AI-written, 41 real quotes from government web pages). The threshold was set by leaving whole scam types out (122 types), capping false alarms at 7% on practice data. Test halves were never used for training.
+**English:** `model.js` is a logistic regression over adjacent character pairs. Practice data: 4,224 AI-written messages (Claude Haiku), plus the development halves of the two evaluation sets (80 AI-written, 41 real quotes from government web pages). The threshold was set by leaving whole scam types out (122 types), capping false alarms at 7% on practice data. Test halves were never used for training.

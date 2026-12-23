@@ -91,7 +91,7 @@ node tools/build_html.js
   | 考題 | 詐騙有提醒：只有規則 → 加小模型 | 正常被誤提醒：只有規則 → 加小模型 |
   |---|---|---|
   | 政府網站引用的真實訊息 59 則 | 6/34（18%）→ **20/34（59%）** | 0/25 → 0/25 |
-  | AI 出題、另一位出題者 240 則 | 54/120（45%）→ **84/120（70%）** | 11/120 → 14/120 |
+  | AI 出題、另一位出題者 240 則 | 55/120（46%）→ **84/120（70%）** | 12/120 → 15/120 |
   | AI 出題、原考題留下的一半 80 則 | 26/40（65%）→ **35/40（88%）** | 4/40 → 4/40 |
 
   **真實訊息大約每 10 則會漏 4 則。**真實訊息的正常題大多是災防告警，量不出一般簡訊會不會被誤報。詳見 `eval/results.md`。
@@ -120,7 +120,7 @@ node tools/build_html.js
 
 **Run it:** open `index.html` in a browser. Tests: `node --test tests/*.test.js`. Rebuild after changes: `node tools/build_html.js`.
 
-**Limitations:** it will miss scams and will raise false alarms. Tested on messages never used for rules or training: real messages quoted on Taiwanese government websites, scams flagged 6 of 34 with rules alone and **20 of 34 (59%)** with the model, normal messages wrongly flagged 0 of 25 (mostly disaster alerts); AI-written messages by a separate writer, 54 of 120 and **84 of 120 (70%)**, wrongly flagged 11 and 14 of 120; the held-out half of the first AI-written set, 26 of 40 and **35 of 40 (88%)**, wrongly flagged 4 of 40 both times. Wording that avoids keywords still gets through, and anti-fraud advice articles are often flagged by mistake. Unit-test messages were written by the author, so passing them says nothing about real-world accuracy. Not yet tested on physical phones or iPhone Safari. It is not a substitute for the 165 hotline, your bank or the police.
+**Limitations:** it will miss scams and will raise false alarms. Tested on messages never used for rules or training: real messages quoted on Taiwanese government websites, scams flagged 6 of 34 with rules alone and **20 of 34 (59%)** with the model, normal messages wrongly flagged 0 of 25 (mostly disaster alerts); AI-written messages by a separate writer, 55 of 120 and **84 of 120 (70%)**, wrongly flagged 12 and 15 of 120; the held-out half of the first AI-written set, 26 of 40 and **35 of 40 (88%)**, wrongly flagged 4 of 40 both times. Wording that avoids keywords still gets through, and anti-fraud advice articles are often flagged by mistake. Unit-test messages were written by the author, so passing them says nothing about real-world accuracy. Not yet tested on physical phones or iPhone Safari. It is not a substitute for the 165 hotline, your bank or the police.
 
 **Use of AI:** the code was written with heavy help from AI coding assistants. The practice messages and two of the three test sets were written by AI; the set of real messages was not.
 

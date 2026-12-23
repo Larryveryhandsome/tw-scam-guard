@@ -59,6 +59,8 @@
 
   function baseNormalize(text) {
     var t = String(text == null ? '' : text).slice(0, MAX_INPUT);
+    // 「https://www.gov.tw／login@壞網站」：瀏覽器不把全形的／？＃當分隔，真正連去的是 @ 後面；先換掉才看得出來
+    t = t.replace(/(https?[:：][\/／]{2})([^\s\/?#\\]*)(?=@)/gi, function (_, head, user) { return head + user.replace(/[／？＃＼﹖﹟﹨]/g, '-'); });
     t = t.normalize('NFKC').replace(/[\u200B-\u200F\u2060\uFEFF\u00AD\uFE0F\u20E3]/g, '').toLowerCase();
     t = t.replace(/[^\S\n]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n'); // 一長串空白先縮短，後面的比對才不會卡住
     t = t.replace(/hxxp/g, 'http').replace(/\[\.\]|\(\.\)|\[dot\]/g, '.');
@@ -87,8 +89,8 @@
 
   var TLDS = 'com|net|org|tw|cc|top|shop|xyz|vip|icu|site|store|online|info|app|io|me|ly|co|is|gl|ee|do|at|gd|cn|hk|jp|kr|us|uk|ru|in|biz|club|live|life|fun|work|click|link|buzz|lat|cyou|cfd|sbs|bond|asia|pro|tv|ws|pw|tk|ml|ga|cf|gq|mobi|tech|space|world|today|win|bid|loan|monster|quest|rest|help|support|page|dev|sh|st|to|im|vc|la|ai|gov|edu';
   var URL_RE = new RegExp(
-    // 「https://看起來的網站@真正連去的網站」：@ 前面夾標點也要一起讀，不能讀到標點就停
-    '(?:https?:\\/\\/[a-z0-9\\-._~%!$&\'()*+,;=:、。「」"]{1,200}@[a-z0-9\\u00e0-\\u024f\\u0370-\\u04ff][^\\s<>"\'，。！？、；「」『』（）【】《》\\u3000]*)' +
+    // 「https://看起來的網站@真正連去的網站」：@ 前面不管夾什麼都要一起讀，不能讀到標點就停（夾中文的最多看 40 字）
+    '(?:https?:\\/\\/(?:[^\\s\\/?#\\\\\\u3400-\\u9fff]*|[^\\s\\/?#\\\\]{1,40})@[a-z0-9\\u00e0-\\u024f\\u0370-\\u04ff][^\\s<>"\'，。！？、；「」『』（）【】《》\\u3000]*)' +
     '|(?:https?:\\/\\/[^\\s<>"\'，。！？、；「」『』（）【】《》\\u3000]+)' +
     '|(?<![a-z0-9@._\\-\\u00e0-\\u024f\\u0370-\\u04ff])(?:[a-z0-9\\u00e0-\\u024f\\u0370-\\u04ff][a-z0-9\\u00e0-\\u024f\\u0370-\\u04ff\\-]*\\.)+(?:(?:' + TLDS + ')(?![a-z0-9\\-@])|xn--[a-z0-9\\-]+)(?:[\\/?#:][a-z0-9\\-._~:\\/?#\\[\\]@!$&()*+,;=%]*)?', 'g');
 
@@ -101,7 +103,8 @@
   var OFFICIAL_HOST = ['google.com', 'accounts.google.com', 'myaccount.google.com', 'support.google.com', 'maps.google.com', 'play.google.com', 'pay.google.com', 'maps.app.goo.gl', 'hinet.net', 'microsoft.com', 'account.microsoft.com', 'support.microsoft.com', 'store.line.me', 'access.line.me', 'help.line.me', 'terms.line.me'];
   // 大家都能建表單、檔案、粉專、影片的平台：網域是真的，內容是誰放的不知道
   var USER_PAGE = ['google.com', 'forms.gle', 'youtube.com', 'youtu.be', 'facebook.com', 'fb.me', 'instagram.com', 'forms.office.com', 'forms.microsoft.com', 'onedrive.live.com', '1drv.ms', 'line.me', 'hinet.net'];
-  var REDIRECT = /^(https?:\/\/)?(www\.)?google\.com\/(url|amp)\b/;
+  var GOOGLE_OK = /^\/*(?:$|[?#]|(?:maps|search|chrome|intl|about|account|travel|flights|finance)(?:[\/?#]|$))/;
+  var MAIL_HOST = ['gmail.com', 'yahoo.com', 'yahoo.com.tw', 'hotmail.com', 'outlook.com', 'live.com', 'icloud.com', 'msn.com', 'msa.hinet.net', 'proton.me'];
   var FRIEND_LINK = /^(https?:\/\/)?((page\.)?line\.me|lin\.ee)\//;
   // 品牌字樣出現在網域裡、但網域不是官方 → 假冒嫌疑。ANY 是子字串比對，PART 要整段相同
   var BRAND_ANY = ['cathaybk', 'ctbc', 'esunbank', 'fubon', 'taishin', 'sinopac', 'megabank', 'firstbank', 'linebank', 'shopee', 'fetc', 'taipower', 't-cat', 'tcat', 'momoshop', 'pchome', 'thsrc', 'chunghwa', 'twpost', 'etax'];
@@ -122,20 +125,30 @@
     var rest = url.replace(/^https?:\/\//, '');
     var authority = rest.split(/[\/?#\\]/)[0];
     var hasAt = authority.indexOf('@') >= 0;
-    var before = (authority.match(/^[a-z0-9.\-]+/) || [''])[0].replace(/^www\./, '');
+    var front = (authority.match(/^[a-z0-9.\-]+/) || [''])[0].replace(/[.\-]+$/, '');
+    if (hasAt && front.indexOf('.') > 0) {
+      var back = authority.split('@').pop().replace(/:\d*$/, '').replace(/\.+$/, '');
+      // 「https://店家網址,信箱:service@店家網址」或接 Gmail 信箱：只是網址後面接信箱，網址只算前面那段
+      if (MAIL_HOST.indexOf(back) >= 0 || registrable(front.replace(/^www\./, '')) === registrable(back.replace(/^www\./, ''))) {
+        url = url.slice(0, url.indexOf(authority) + front.length);
+        rest = authority = front;
+        hasAt = false;
+      }
+    }
     var host = authority.split('@').pop().replace(/:\d*$/, '').replace(/^\.+|\.+$/g, '');
     if (!host || host.indexOf('.') < 0) return null;
     var bare = host.replace(/^www\./, '');
     var isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
     var domain = isIp ? host : registrable(bare);
     var flags = [];
-    // 「https://店家網址,service@店家網址」只是網址後面接信箱，不是障眼法
-    if (hasAt && before.indexOf('.') > 0 && registrable(before) === domain) hasAt = false;
     var shared = SHARED_SUFFIX.some(function (s) { return endsWithDomain(bare, s); });
     var friend = !hasAt && FRIEND_LINK.test(url);
-    var redirect = REDIRECT.test(url);
+    var path = rest.slice(authority.length);
+    try { path = decodeURIComponent(path); } catch (e) { /* 壞掉的編碼就看原字 */ }
+    // google.com/url?q=… 會轉去別的網站；google.com 只有搜尋、地圖這幾頁算官方
+    var redirect = endsWithDomain(bare, 'google.com') && /^\/+(url|amp)\b/.test(path);
     var official = !hasAt && !shared && !friend && !redirect &&
-      (OFFICIAL_HOST.indexOf(bare) >= 0 || OFFICIAL.some(function (d) { return endsWithDomain(bare, d); }));
+      ((OFFICIAL_HOST.indexOf(bare) >= 0 && (bare !== 'google.com' || GOOGLE_OK.test(path))) || OFFICIAL.some(function (d) { return endsWithDomain(bare, d); }));
     var userPage = !official && !friend && USER_PAGE.some(function (d) { return endsWithDomain(bare, d); });
     if (official) flags.push('official');
     if (friend) flags.push('friend');
@@ -263,8 +276,8 @@
     callCs: /客服(人員|專員)?.{0,8}(來電|聯繫|聯絡|協助|指示)|線上客服|銀行專員|金融專員/,
     authority: /偵查隊|檢察(官|署)|地檢署|法院|警察|警官|警局|分局|偵查佐|刑事(警察)?局|調查局|書記官|健保(署|局)|戶政(事務所)?|金管會|國稅局|監理站|電信警察|165專員/,
     caseWord: /涉(嫌|及|案|入)|洗錢|詐欺案|人頭帳戶|冒用|盜用|盜刷|拿(你|您)的(證件|身分證)|傳票|拘提|通緝|收押|羈押|分案|案件|扣押|凍結/,
-    escrow: /監管(帳戶|科)|(帳戶|資金|存款|財產).{0,6}(監管|公證|清查|控管)|安全帳戶|分案(申請|調查)|公證帳戶/,
-    secrecy: /偵查不公開|不(可|得|能|要|准)(以?任何方式)?(跟|向|對)?(他人|別人|任何人|家人|行員|警衛)?(透露|告訴|告知|說|提起|洩漏)|(請|要)?(務必)?保密|(別|不要)(跟|告訴|讓)(家人|爸爸?|媽媽?|別人|任何人|老公|老婆)(說|講|知道)?|勿告(知|訴)/,
+    escrow: /監管(帳戶|科)|(帳戶|資金|存款|財產).{0,6}(監管|公證|清查|控管)|安全(帳戶|戶頭|專戶)|保管(帳戶|專戶)|國家(帳戶|專戶)|分案(申請|調查)|公證帳戶/,
+    secrecy: /偵查不公開|不(可|得|能|要|准)(以?任何方式)?(跟|向|對)?(他人|別人|任何人|家人|行員|警衛)?(透露|告訴|告知|說|提起|洩漏)|(請|要)?(務必)?保密|(別|不要)(跟|告訴|讓)(家人|爸爸?|媽媽?|別人|任何人|老公|老婆)(說|講|知道)?|勿告(知|訴)|勿(透露|洩漏?|讓|跟|向)[^。,!?\n]{0,8}(家人|家屬|他人|別人|任何人|第三[人者]|親友|行員|旁人)|行員[^。!?\n]{0,6}(問|關心)[^。!?\n]{0,8}(就|請|你|妳|您|要|記得|可以)(跟他|回答|回)?(說|講|答)|勿提(及|到)[^。,!?\n]{0,6}(投資|匯款|我們|公司|平台)/,
     transfer: /(幫(你|您)|替(你|您))?(轉接|轉給)(給)?(警|檢|偵)|(幫(你|您))報案/,
     handOver: /(交給|面交|派(人|專員)).{0,12}(現金|款|提款卡|存摺|金條|黃金)|(現金|提款卡|存摺|金條|黃金).{0,10}(交給|面交|收取|取件)|(派|由)(人|專員|外派).{0,8}(收|取)|(專員|人員|警員|書記官)[^。!?\n]{0,4}(到府|上門|到(你|妳|您)家)[^。!?\n]{0,6}(收|取|拿)/,
     newNumber: /換(了)?(新)?(的)?(手機)?(號碼|門號|電話|line)|(這|那)是我(的)?新(的)?(號碼|門號|電話|line|帳號)|(手機|電話)(壞|掉|摔|遺失|不見|進水).{0,25}(號|line|加)|舊(的)?(號碼|line|帳號).{0,8}(不用|停|沒)|猜猜我是誰|還記得我(嗎|是誰)|(重新)?(加|存)(一下)?我(的)?(新)?(line|號碼|電話)/,
@@ -285,7 +298,7 @@
     parcel: /(包裹|貨件|快遞|物流|郵件).{0,14}(失敗|無法|異常|滯留|退回|暫(停|扣|存)|地址(錯|不)|有誤|不(完整|正確|詳))|(地址|門牌).{0,6}(錯誤|有誤|不完整).{0,20}(配送|包裹|派送)|(重新)?(填寫|確認|更新)(收件|配送)(地址|資訊|資料)/,
     account: /(帳(號|戶)|信用卡|會員|網銀|服務|電子支付).{0,12}(異常|凍結|停用|鎖定|暫停|限制|風險|盜用|盜刷|失效|到期|註銷)|(異常|不明|可疑)(登入|交易|消費)|(點數|積分|里程).{0,14}(到期|失效|清零|歸零|兌換)|退稅|普發|(補助|津貼).{0,8}(領取|申請|登記)|更新.{0,6}(載具|資料|認證|綁定)/,
     credential: /(登入|登錄)[^。!?\n]{0,6}(網(路)?銀(行)?|信用卡)[^。!?\n]{0,6}(認證|驗證|解除)|(輸入|填寫|提供|更新|確認|核對|驗證).{0,12}(卡號|信用卡|安全碼|cvv|密碼|身分證|驗證碼|個人資料|帳戶資料|銀行帳(號|戶))|(身分|身份|信用卡|帳戶)(驗證|認證|核實)/,
-    giveCard: /(提款卡|金融卡|存(摺|簿))[^。!?\n]{0,10}(代為保管|代管|裝(進|在)?信封)|(寄|交(付|給|出)?|提供|出租|出借|(?<![房月繳收付])租(?![金屋房客約])|借|收購|放(到|在|入|置))[^。!?\n]{0,14}(提款卡|金融卡|存(摺|簿)|網(路)?銀(行)?(帳(號|密)|密碼)|帳戶|sim卡|門號卡)|(提款卡|金融卡|存(摺|簿)|卡片)[^。!?\n]{0,14}(寄(到|出|給|至|過來)|置物櫃|空軍一號|補貼|租金)|(帳戶|帳本|本子|卡片)(出租|租借|收購)|約定(轉帳)?帳(戶|號).{0,12}(設定|綁定)|(設定|綁定).{0,6}約定(轉帳)?帳/,
+    giveCard: /(提款卡|金融卡|存(摺|簿)(?!影本|封面|照))[^。!?\n]{0,8}(交(給|付|出)|拿給)[^。!?\n]{0,6}(專員|人員|外派|警|檢|書記|快遞|司機|客服|對方)|(提款卡|金融卡|存(摺|簿))[^。!?\n]{0,10}(代為保管|代管|裝(進|在)?信封)|(寄|交(付|給|出)?|提供|出租|出借|(?<![房月繳收付])租(?![金屋房客約])|借|收購|放(到|在|入|置))[^。!?\n]{0,14}(提款卡|金融卡|存(摺|簿)|網(路)?銀(行)?(帳(號|密)|密碼)|帳戶|sim卡|門號卡)|(提款卡|金融卡|存(摺|簿)|卡片)[^。!?\n]{0,14}(寄(到|出|給|至|過來)|置物櫃|空軍一號|補貼|租金)|(帳戶|帳本|本子|卡片)(出租|租借|收購)|約定(轉帳)?帳(戶|號).{0,12}(設定|綁定)|(設定|綁定).{0,6}約定(轉帳)?帳/,
     job: /(家庭|手工)代工|在家(工作|兼職|賺)|兼職|打工|高薪|日(薪|領|入|賺)|月(入|薪|領)\d|免經驗|打字員|刷單|刷評|按讚(賺|任務)|任務(返|賺)|出國工作|柬埔寨|緬甸|杜拜.{0,6}(工作|高薪)/,
     easyPay: /(日(薪|領|入|賺)|時薪|一天)(賺)?\$?\d[\d,]{3,}|月(入|薪|領)\$?([1-9]\d{5}|[1-9]\d?萬)|輕鬆(賺|月入|日領|兼職)|(躺|動手指)(著)?賺|(無需|不用|免)(出門|經驗|學歷).{0,20}(賺|薪|領)/,
     romance: /軍醫|機長|戰地|維和|聯合國|石油(工程師|鑽井)|海外(工程師|醫生|工作)|(人在|派駐)國外|(在|派駐)(敘利亞|葉門|阿富汗|伊拉克)/,
@@ -312,7 +325,7 @@
   var CONFIRMED = /(確認|問)過(了)?.{0,6}(是)?(本人|他|她|弟|哥|姊|姐|妹|爸|媽)|(已|剛)(經)?(打電話|當面|視訊).{0,12}(確認|問過)|(打電話|當面|視訊)(跟他|跟她)?確認(過|了)/;
 
   // 銀行、警方、公司的「提醒你不要…」句子：裡面的詞是反過來講的，不算詐騙特徵
-  var ADV_NOT = /(不會|絕不|絕無|從不)(以|用|透過|主動|要求|打電話|來電|傳|請|叫|指示|通知您?操作)|(請勿|切勿|勿|切記不)(任意|輕易|隨意)?(點|按|開啟|提供|透露|交付|輸入|匯款給?陌生|依[^。]{0,6}指示|聽信|相信|轉傳|洩)|(都是|就是|一定是|即是|必是|是)(詐騙|詐欺|騙人)/;
+  var ADV_NOT = /(不會|絕不|絕無|從不)(以|用|透過|主動|要求|打電話|來電|傳|請|叫|指示|通知您?操作|派|向|跟|索|收|有)|沒有(監管|所謂)|(請勿|切勿|勿|切記不)(任意|輕易|隨意)?(點|按|開啟|提供|交付|輸入|匯款給?陌生|依[^。]{0,6}指示|聽信|相信|轉傳|(透露|洩)[^。,]{0,10}(密碼|驗證碼|帳號|帳戶|卡號|個人?資|身分證|信用卡))|(都是|就是|一定是|即是|必是|是)(詐騙|詐欺|騙人)/;
   // 只提到「小心詐騙」不夠：歹徒也會用這句開頭。同一句還要教你掛斷、查證，才算宣導
   var ADV_TOPIC = /(防詐|反詐|謹防|慎防|小心|提防|當心|嚴防|防範)[^。]{0,14}(詐|騙)|(詐騙|詐欺|防詐)[^。]{0,8}(提醒|宣導|手法|猖獗|頻傳)|(提醒|宣導|呼籲)[^。]{0,20}(詐騙|詐欺)/;
   var ADV_TELL = /(撥|打|電洽|洽詢?)(打|電話)?165|165(查證|諮詢|求證)|掛(斷|掉)|查證|求證|報警|不要|別(理|點|信|給|急)|勿/;
@@ -328,12 +341,28 @@
     guarantee: /(沒有|不(會|能|可能|可|要|是)|無法|別相信|不要相信|不要信|哪有|並非|非)[^。!?\n]{0,8}(保證(獲利|賺|收益)|穩賺|包賺|只賺不賠|零風險)[^。!?\n]{0,6}/g
   };
 
+  // 「驗證碼 482913，請勿透露給他人」是銀行的正常提醒，和歹徒的「不能告訴家人」不同
+  var KEEP_CODE = /(驗證碼|認證碼|動態密碼|簡訊密碼|交易密碼|密碼|安全碼|卡號|otp)[^。!?\n]{0,40}(勿|不要|不可|別)(將|把)?[^。,!?\n]{0,6}(透露|洩漏?|告知|告訴|提供)[^。,!?\n]{0,4}(他人|別人|任何人|第三[人者])?|(勿|不要|不可|別)(將|把)?[^。,!?\n]{0,8}(驗證碼|認證碼|密碼|安全碼|卡號|otp)[^。,!?\n]{0,8}(透露|洩漏?|告知|告訴|提供)[^。,!?\n]{0,4}(他人|別人|任何人|第三[人者])?/g;
+
+  // 監管帳戶、派人來收、交提款卡、先繳費、涉案：宣導句裡剩下的話還有這些，就不能整句略過
+  var NARRATED = /歹徒|詐騙集團|詐團|騙徒|車手|民眾|被害人|受害者|假冒|冒充|佯稱|謊稱|聲稱|宣稱|號稱|標榜|話術|手法|名義|凡是|遇到|看到|聽到/; // 在說「歹徒會怎麼騙」
+  function hasHardSign(t) {
+    if (!NARRATED.test(t) && (SIG.guarantee.test(t) || (SIG.stock.test(t) && SIG.addLine.test(t)))) return true;
+    return SIG.escrow.test(t) || SIG.handOver.test(t) || SIG.giveCard.test(t) || SIG.feeFirst.test(t) || (SIG.authority.test(t) && SIG.caseWord.test(t));
+  }
+
   function withoutAdvisory(text) {
     return text.split(/(?<=[。!?\n;])/).map(function (s) {
       var not = ADV_NOT.test(s), topic = ADV_TOPIC.test(s);
       if (!not && !topic) return s;
-      if ((not || ADV_TELL.test(s)) && !LURE.test(s)) return '';
-      return s.split(/(?<=[,、:])/).filter(function (c) { return !ADV_NOT.test(c) && !ADV_TOPIC.test(c); }).join('');
+      var inList = false, rest = '';
+      s.split(/(?<=[,、:])/).forEach(function (c) {
+        // 「不會要求您提供密碼、交付提款卡」：用頓號接著列的，也是反過來講的
+        if (ADV_NOT.test(c) || (inList && !ADV_TOPIC.test(c))) { inList = c.slice(-1) === '、'; return; }
+        inList = false;
+        if (!ADV_TOPIC.test(c) || LURE.test(c)) rest += c; // 「為防範詐騙請立即將存款…」是在催你，不是宣導
+      });
+      return (not || ADV_TELL.test(s)) && !LURE.test(s) && !hasHardSign(rest) ? '' : rest;
     }).join('');
   }
 
@@ -345,6 +374,7 @@
       // 「不用先匯款」這種否定句不算要錢
       if (name === 'money' || name === 'payFirst' || name === 'deposit') src = src.replace(NEGATED_PAY, '');
       if (NORMAL_USE[name]) src = src.replace(NORMAL_USE[name], ' ');
+      if (name === 'secrecy' && !hasHardSign(text) && !SIG.caseWord.test(text)) src = src.replace(KEEP_CODE, ' ');
       var m = SIG[name].exec(src);
       if (m) hit[name] = m[0].trim();
     }

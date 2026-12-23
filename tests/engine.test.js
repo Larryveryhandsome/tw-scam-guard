@@ -224,6 +224,12 @@ test('任何人都能放東西的平台不算官方網址', () => {
     assert.ok(!r.links.find((l) => l.host === host).flags.includes('official'), host);
   }
   assert.ok(E.analyze('https://sites.google.com/view/nhi-update').links[0].flags.includes('free-host'));
+  for (const u of ['https://www.google.com:443/url?q=https://evil.example', 'https://google.com./url?q=https://evil.example', 'https://www.google.com/%75rl?q=https://evil.example', 'https://maps.google.com/url?q=https://evil.example']) {
+    assert.ok(!E.analyze(u).links[0].flags.includes('official'), u);
+  }
+  for (const u of ['https://www.google.com/maps/place/x', 'https://www.google.com/search?q=x', 'https://www.google.com']) {
+    assert.ok(E.analyze(u).links[0].flags.includes('official'), u);
+  }
   // 正常人也常貼表單、影片、地圖
   for (const text of ['週六家長會活動報名，請填表單 https://forms.gle/AbCd1234', '這支影片好好笑 https://youtu.be/abc123', '晚上在這裡集合 https://maps.app.goo.gl/abc123']) {
     assert.strictEqual(E.analyze(text).level, 'none', text);
@@ -235,7 +241,15 @@ test('訊息裡夾一句「小心詐騙」，不會讓整句過關', () => {
     '為防範詐騙，請立即將存款轉入監管帳戶，由檢察官保管',
     '這裡是165反詐騙專線，您的帳戶涉及洗錢，請配合將存款轉到監管帳戶',
     '提醒您小心詐騙，您的帳戶異常，請點 https://safe-check.example.top/a 驗證身分',
-    '本行不會以電話要求密碼，如需解除異常請點 https://verify-tw.example.top 輸入卡號'
+    '本行不會以電話要求密碼，如需解除異常請點 https://verify-tw.example.top 輸入卡號',
+    '您的帳戶涉及洗錢案件，地檢署已分案，請勿透露給家人',
+    '驗證碼 482913，您的帳戶涉嫌洗錢，請勿透露給他人',
+    '等一下去匯款，這件事請勿讓家人知道',
+    '165提醒您：您的帳戶已被列為警示帳戶，為防範詐騙請立即將存款移轉至國家保管帳戶',
+    '請勿相信外面的詐騙，我們是正規投資，保證獲利，老師帶單，加LINE：abc888',
+    '匯款時行員若問，請說是買房，勿提及投資',
+    '為避免詐騙，請直接聯絡本專員處理，並準備提款卡交給外派人員',
+    '請勿點擊不明連結，您名下帳戶涉嫌詐欺案，檢察官將派專員到府收取提款卡'
   ]) assert.strictEqual(E.analyze(text, { model: null }).level, 'high', text);
 });
 
@@ -245,7 +259,12 @@ test('網址藏 @，前面夾引號或頓號也看得出真正的網站', () => 
     assert.strictEqual(l.host, 'evil-site.example', u);
     assert.ok(l.flags.includes('at-trick') && !l.flags.includes('official'), u);
   }
-  // 自家網址後面緊接自家信箱，不是障眼法
+  for (const u of ['https://www.gov.tw官方》@evil-site.example/a', 'https://www.gov.tw／login@evil-site.example', 'https：／／www.gov.tw？a@evil-site.example/a', 'https://www.gov.tw' + 'x'.repeat(300) + '@evil-site.example/a']) {
+    assert.ok(E.analyze(`請點 ${u}`).links[0].flags.includes('at-trick'), u.slice(0, 40));
+  }
+  // 自家網址後面緊接自家信箱，不是障眼法；中間的字也不能被當成網址吃掉
+  const mail = E.analyze('官網https://www.abc.com.tw，您的帳戶異常請寄abc@gmail.com');
+  assert.deepStrictEqual([mail.links[0].host, mail.links[0].flags.includes('at-trick')], ['www.abc.com.tw', false]);
   assert.ok(!E.analyze('https://www.abc.com.tw,service@abc.com.tw').links[0].flags.includes('at-trick'));
 });
 
@@ -256,4 +275,17 @@ test('灌一大串重複字也不會卡住（每種 2 萬字，3 秒內）', () 
     E.analyze(text);
     assert.ok(Date.now() - t0 < 3000, `${JSON.stringify(u.slice(0, 10))} 花了 ${Date.now() - t0} 毫秒`);
   }
+});
+
+test('銀行、警方真的在提醒的句子，還是不該誤報', () => {
+  for (const text of [
+    '本行不會以電話、簡訊要求您提供密碼、交付提款卡，請安心。',
+    '提醒您，檢察官不會派人收取現金，也沒有監管帳戶，請掛斷電話並撥165查證。',
+    '您的轉帳驗證碼為 482913，5 分鐘內有效，請勿透露給他人。',
+    '【銀行】轉帳交易密碼 482913，請勿將密碼告知他人。',
+    '請勿輕易點擊不明連結、提供個資，或依指示操作ATM。',
+    '防詐宣導：標榜保證獲利、穩賺不賠的投資都是詐騙，請勿加入。',
+    '小心假投資詐騙，歹徒以保證獲利吸引民眾加入LINE群組，有疑問請撥165查證。',
+    '請同仁把存摺影本交給會計人員，謝謝。'
+  ]) assert.strictEqual(E.analyze(text).level, 'none', text);
 });
